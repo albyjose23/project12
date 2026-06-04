@@ -50,4 +50,27 @@ class UserTest < ActiveSupport::TestCase
 
     assert_equal user, User.find_by_email_for_authentication(" FACULTY3@example.com ")
   end
+
+  test "only one admin account can exist" do
+    User.create!(
+      name: "Admin One",
+      email: "admin1@example.com",
+      department: "BCA",
+      role: User::ADMIN_ROLE,
+      password: "Password123",
+      password_confirmation: "Password123"
+    )
+
+    second_admin = User.new(
+      name: "Admin Two",
+      email: "admin2@example.com",
+      department: "BCA",
+      role: User::ADMIN_ROLE,
+      password: "Password123",
+      password_confirmation: "Password123"
+    )
+
+    assert_not second_admin.valid?
+    assert_includes second_admin.errors[:role], "only one admin account is allowed"
+  end
 end

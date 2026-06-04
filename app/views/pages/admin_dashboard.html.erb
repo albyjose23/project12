@@ -1,0 +1,148 @@
+<% content_for :title, "Admin Dashboard | QPaper" %>
+
+<section class="app-shell">
+  <%= render "sidebar", active: :dashboard %>
+
+  <main class="app-main">
+    <%= render "topbar",
+      title: "Admin Dashboard",
+      subtitle: "Review registered accounts and manage platform access.",
+      eyebrow: "Administration",
+      action_label: "View Paper Archive",
+      action_path: pages_generated_papers_path %>
+
+    <div class="app-content page-grid">
+      <div class="stats-grid">
+        <article class="stat-card">
+          <span class="eyebrow">Registered Users</span>
+          <p class="kpi-value"><%= @total_users %></p>
+          <p class="kpi-meta">All accounts currently in the system.</p>
+        </article>
+
+        <article class="stat-card">
+          <span class="eyebrow">Faculty</span>
+          <p class="kpi-value"><%= @total_faculty %></p>
+          <p class="kpi-meta">Teaching accounts with paper workflow access.</p>
+        </article>
+
+        <article class="stat-card">
+          <span class="eyebrow">Exam Cell</span>
+          <p class="kpi-value"><%= @total_exam_cell %></p>
+          <p class="kpi-meta">Coordinator accounts with archive visibility.</p>
+        </article>
+
+        <article class="stat-card">
+          <span class="eyebrow">Pending Requests</span>
+          <p class="kpi-value"><%= @pending_registration_requests.count %></p>
+          <p class="kpi-meta">Exam cell coordinator requests waiting for your approval.</p>
+        </article>
+
+        <article class="stat-card">
+          <span class="eyebrow">Generated Papers</span>
+          <p class="kpi-value"><%= @total_papers %></p>
+          <p class="kpi-meta">All papers across the platform.</p>
+        </article>
+
+        <article class="stat-card">
+          <span class="eyebrow">Question Bank</span>
+          <p class="kpi-value"><%= @total_questions %></p>
+          <p class="kpi-meta">All uploaded questions across faculty accounts.</p>
+        </article>
+      </div>
+
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h3>Exam Cell Approval Requests</h3>
+            <p class="subtle-text">Approve before any exam cell coordinator account is created.</p>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Department</th>
+                <th>Requested</th>
+                <th class="text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% if @pending_registration_requests.any? %>
+                <% @pending_registration_requests.each do |request| %>
+                  <tr>
+                    <td class="strong"><%= request.name %></td>
+                    <td><%= request.email %></td>
+                    <td><%= request.department %></td>
+                    <td class="muted"><%= request.created_at.strftime("%b %d, %Y %I:%M %p") %></td>
+                    <td class="text-right">
+                      <div class="flex justify-end gap-3">
+                        <%= button_to "Approve", approve_registration_request_path(request), method: :patch, class: "table-action" %>
+                        <%= button_to "Reject", reject_registration_request_path(request), method: :patch, data: { confirm: "Reject this exam cell coordinator request?" }, class: "table-action text-red-500" %>
+                      </div>
+                    </td>
+                  </tr>
+                <% end %>
+              <% else %>
+                <tr>
+                  <td colspan="5" class="muted text-center py-8">No pending coordinator requests.</td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h3>User Directory</h3>
+            <p class="subtle-text">Emails, departments, roles, and direct account controls.</p>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Department</th>
+                <th>Role</th>
+                <th class="text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% if @users.any? %>
+                <% @users.each do |user| %>
+                  <tr>
+                    <td class="strong"><%= user.name %></td>
+                    <td><%= user.email %></td>
+                    <td><%= user.department %></td>
+                    <td><span class="badge"><%= user.role %></span></td>
+                    <td class="text-right">
+                      <% if user.id == current_user.id %>
+                        <span class="muted">Current account</span>
+                      <% else %>
+                        <div class="flex justify-end gap-3">
+                          <%= link_to "Manage", edit_user_account_path(user), class: "table-action" %>
+                          <%= button_to "Delete", delete_user_account_path(user), method: :delete, data: { confirm: "Delete this account and all associated data?" }, class: "table-action text-red-500" %>
+                        </div>
+                      <% end %>
+                    </td>
+                  </tr>
+                <% end %>
+              <% else %>
+                <tr>
+                  <td colspan="5" class="muted text-center py-8">No other registered users found.</td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </div>
+  </main>
+</section>

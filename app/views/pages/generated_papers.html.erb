@@ -6,10 +6,10 @@
   <main class="app-main">
     <%= render "topbar",
       title: "Generated Papers",
-      subtitle: "Review recent output, reopen papers, and keep print-ready versions accessible.",
+      subtitle: current_user.exam_cell_coordinator? || current_user.admin? ? "Review all generated papers across faculty with ownership details." : "Review recent output, reopen papers, and keep print-ready versions accessible.",
       eyebrow: "History",
-      action_label: "Generate New Paper",
-      action_path: pages_generate_paper_path %>
+      action_label: current_user.faculty? ? "Generate New Paper" : "Open Dashboard",
+      action_path: current_user.faculty? ? pages_generate_paper_path : pages_dashboard_path %>
 
     <div class="app-content page-grid">
       <article class="panel">
@@ -27,6 +27,9 @@
                 <th>Date</th>
                 <th>Exam Title</th>
                 <th>Subject</th>
+                <% if current_user.exam_cell_coordinator? || current_user.admin? %>
+                  <th>Faculty</th>
+                <% end %>
                 <th>Status</th>
                 <th class="text-right">Action</th>
               </tr>
@@ -38,19 +41,23 @@
                     <td class="muted"><%= paper.created_at.strftime("%b %d, %Y") %></td>
                     <td class="strong"><%= paper.title.presence || "Untitled Paper" %></td>
                     <td><%= paper.subject.name %> (<%= paper.subject.code %>)</td>
+                    <% if current_user.exam_cell_coordinator? || current_user.admin? %>
+                      <td><%= paper.user.name %></td>
+                    <% end %>
                     <td><span class="badge">Saved</span></td>
                     <td class="text-right">
                       <div class="flex justify-end gap-3">
                         <%= link_to "Open", view_paper_path(id: paper.id), class: "table-action" %>
-                        <%# NEW: DELETE ACTION %>
-                        <%= button_to "Delete", delete_paper_path(id: paper.id), method: :delete, data: { confirm: "Are you sure?" }, class: "table-action text-red-500" %>
+                        <% if current_user.admin? || paper.user_id == current_user.id %>
+                          <%= button_to "Delete", delete_paper_path(id: paper.id), method: :delete, data: { confirm: "Are you sure?" }, class: "table-action text-red-500" %>
+                        <% end %>
                       </div>
                     </td>
                   </tr>
                 <% end %>
               <% else %>
                 <tr>
-                  <td colspan="5" class="muted text-center py-8">No generated papers yet.</td>
+                  <td colspan="<%= current_user.exam_cell_coordinator? || current_user.admin? ? 6 : 5 %>" class="muted text-center py-8">No generated papers yet.</td>
                 </tr>
               <% end %>
             </tbody>

@@ -1,5 +1,10 @@
 class UsersController < ApplicationController
   def create
+    if registration_request_role?
+      create_registration_request
+      return
+    end
+
     @user = User.new(user_params)
 
     if @user.save
@@ -20,6 +25,21 @@ class UsersController < ApplicationController
   end
 
   private
+
+  def create_registration_request
+    @user = RegistrationRequest.new(user_params)
+
+    if @user.save
+      redirect_to pages_login_path, notice: "Your exam cell coordinator request was sent to the admin for approval."
+    else
+      flash.now[:alert] = @user.errors.full_messages.to_sentence
+      render "pages/register", status: :unprocessable_entity
+    end
+  end
+
+  def registration_request_role?
+    user_params[:role] == User::EXAM_CELL_COORDINATOR_ROLE
+  end
 
   def user_params
     params.require(:user).permit(:name, :email, :department, :role, :password, :password_confirmation)

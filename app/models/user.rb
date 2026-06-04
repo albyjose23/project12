@@ -6,6 +6,12 @@ class User < ApplicationRecord
   EMAIL_FORMAT = URI::MailTo::EMAIL_REGEXP
   MINIMUM_PASSWORD_LENGTH = 8
   PASSWORD_RESET_TOKEN_TTL = 30.minutes
+  ADMIN_ROLE = "Admin".freeze
+  EXAM_CELL_COORDINATOR_ROLE = "Exam Cell Coordinator".freeze
+  FACULTY_ROLES = [ "Professor", "Assistant Professor" ].freeze
+  SELF_REGISTRABLE_ROLES = (FACULTY_ROLES + [ EXAM_CELL_COORDINATOR_ROLE ]).freeze
+  MANAGEABLE_ROLES = SELF_REGISTRABLE_ROLES.freeze
+  ROLES = ([ ADMIN_ROLE ] + MANAGEABLE_ROLES).freeze
 
   normalizes :email, with: ->(email) { email.strip.downcase }
 
@@ -20,8 +26,23 @@ class User < ApplicationRecord
   validates :name, presence: true
   validates :email, presence: true, format: { with: EMAIL_FORMAT }, uniqueness: { case_sensitive: false }
   validates :department, presence: true
-  validates :role, presence: true
+  validates :role, presence: true, inclusion: { in: ROLES }
   validates :password, length: { minimum: MINIMUM_PASSWORD_LENGTH }, allow_nil: true
+  validate :single_admin_account
+
+  scope :alphabetical, -> { order(:name, :email) }
+
+  def admin?
+    role == ADMIN_ROLE
+  end
+
+  def exam_cell_coordinator?
+    role == EXAM_CELL_COORDINATOR_ROLE
+  end
+
+  def faculty?
+    FACULTY_ROLES.include?(role)
+  end
 
   def self.find_by_email_for_authentication(email)
     normalized_email = email.to_s.strip.downcase
@@ -70,5 +91,17 @@ class User < ApplicationRecord
 
   def self.digest_password_reset_token(token)
     Digest::SHA256.hexdigest(token.to_s)
+  end
+
+  private
+
+  def single_admin_account
+    return unless admin?
+
+    existing_admins = self.class.where(role: ADMIN_ROLE)
+    existing_admins = existing_admins.where.not(id: id) if persisted?
+    return unless existing_admins.exists?
+
+    errors.add(:role, "only one admin account is allowed")
   end
 end

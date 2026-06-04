@@ -17,6 +17,11 @@ Rails.application.routes.draw do
   get "pages/question_bank", as: :pages_question_bank
   get "pages/generate_paper", as: :pages_generate_paper
   get "pages/generated_papers", as: :pages_generated_papers
+  get "admin/users/:id/edit", to: "pages#edit_user", as: :edit_user_account
+  patch "admin/users/:id", to: "pages#update_user", as: :update_user_account
+  delete "admin/users/:id", to: "pages#delete_user", as: :delete_user_account
+  patch "admin/registration_requests/:id/approve", to: "pages#approve_registration_request", as: :approve_registration_request
+  patch "admin/registration_requests/:id/reject", to: "pages#reject_registration_request", as: :reject_registration_request
   
   # Paper View & Management
   get "pages/view_paper", to: "pages#view_paper", as: :view_paper

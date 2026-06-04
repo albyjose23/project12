@@ -11,13 +11,28 @@
     <div class="eyebrow">Academic console</div>
 
     <nav class="nav-group">
-      <% nav_items = [
-        ["Dashboard", pages_dashboard_path, :dashboard],
-        ["Manage Subjects", pages_manage_subjects_path, :manage_subjects],
-        ["Question Bank", pages_question_bank_path, :question_bank],
-        ["Generate Paper", pages_generate_paper_path, :generate_paper],
-        ["Generated Papers", pages_generated_papers_path, :generated_papers]
-      ] %>
+      <% nav_items =
+        if current_user.admin?
+          [
+            ["Dashboard", pages_dashboard_path, :dashboard],
+            ["Question Bank", pages_question_bank_path, :question_bank],
+            ["Generated Papers", pages_generated_papers_path, :generated_papers]
+          ]
+        elsif current_user.exam_cell_coordinator?
+          [
+            ["Dashboard", pages_dashboard_path, :dashboard],
+            ["Question Bank", pages_question_bank_path, :question_bank],
+            ["Generated Papers", pages_generated_papers_path, :generated_papers]
+          ]
+        else
+          [
+            ["Dashboard", pages_dashboard_path, :dashboard],
+            ["Manage Subjects", pages_manage_subjects_path, :manage_subjects],
+            ["Question Bank", pages_question_bank_path, :question_bank],
+            ["Generate Paper", pages_generate_paper_path, :generate_paper],
+            ["Generated Papers", pages_generated_papers_path, :generated_papers]
+          ]
+        end %>
 
       <% nav_items.each do |label, path, key| %>
         <%= link_to path, class: ["nav-link", ("active" if active == key)] do %>
@@ -34,7 +49,15 @@
       <div class="quick-item">
         <div>
           <div class="strong">Secure Workspace</div>
-          <div class="muted">Teachers can generate question papers easily from the question bank.</div>
+          <div class="muted">
+            <% if current_user.admin? %>
+              Admin can manage users, approvals, papers, and the full question bank.
+            <% elsif current_user.exam_cell_coordinator? %>
+              Exam cell can review all generated papers and the full question bank.
+            <% else %>
+              Teachers can generate question papers easily from the question bank.
+            <% end %>
+          </div>
         </div>
         
       </div>

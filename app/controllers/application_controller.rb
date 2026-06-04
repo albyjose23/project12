@@ -27,4 +27,28 @@ class ApplicationController < ActionController::Base
   def redirect_if_authenticated
     redirect_to pages_dashboard_path if user_signed_in?
   end
+
+  def require_admin!
+    return if current_user&.admin?
+
+    redirect_to pages_dashboard_path, alert: "Admin access only."
+  end
+
+  def require_exam_cell_or_admin!
+    return if current_user&.admin? || current_user&.exam_cell_coordinator?
+
+    redirect_to pages_dashboard_path, alert: "Exam cell access only."
+  end
+
+  def require_faculty_workflow!
+    return if current_user&.faculty?
+
+    redirect_to pages_dashboard_path, alert: "This section is only available to faculty accounts."
+  end
+
+  def require_question_bank_manager!
+    return if current_user&.admin? || current_user&.faculty?
+
+    redirect_to pages_dashboard_path, alert: "Only faculty and admin can manage the question bank."
+  end
 end

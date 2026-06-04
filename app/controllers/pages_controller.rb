@@ -6,11 +6,31 @@ require 'zip'
 class PagesController < ApplicationController
   before_action :authenticate_user!, except: [ :login, :register ]
   before_action :redirect_if_authenticated, only: [ :login, :register ]
+  before_action :require_faculty_workflow!, only: [
+    :manage_subjects, :add_subject, :add_question, :import_questions_page,
+    :create_paper, :import_questions, :edit_subject, :update_subject, :edit_question,
+    :update_question, :generate_paper
+  ]
+  before_action :require_question_bank_access!, only: [ :question_bank ]
+  before_action :require_question_bank_manager!, only: [ :delete_question, :delete_import_batch ]
+  before_action :require_admin!, only: [ :edit_user, :update_user, :delete_user, :approve_registration_request, :reject_registration_request ]
 
   def login; end
   def register; end
 
   def dashboard
+    if current_user.admin?
+      load_admin_dashboard
+      render :admin_dashboard
+      return
+    end
+
+    if current_user.exam_cell_coordinator?
+      load_exam_cell_dashboard
+      render :exam_cell_dashboard
+      return
+    end
+
     @total_papers = current_user.exam_papers.count
     @total_questions = current_user.question_banks.count
     @total_subjects = current_user.subjects.count
@@ -18,8 +38,8 @@ class PagesController < ApplicationController
   end
 
   def question_bank
-    @subjects = current_user.subjects.order(name: :asc)
-    @typed_questions = current_user.question_banks.typed_entries.includes(:subject).order(created_at: :desc)
+    @subjects = accessible_subjects.order(name: :asc)
+    @typed_questions = accessible_questions.typed_entries.includes(:subject, :user).order(created_at: :desc)
     @imported_batches = grouped_import_batches
   end
 
@@ -68,7 +88,7 @@ class PagesController < ApplicationController
   end
 
   def delete_paper
-    @paper = current_user.exam_papers.find(params[:id])
+    @paper = manageable_papers.find(params[:id])
     @paper.destroy
     redirect_to pages_generated_papers_path, notice: "Paper deleted successfully."
   end
@@ -231,7 +251,7 @@ class PagesController < ApplicationController
   end
 
   def delete_question
-    @question = current_user.question_banks.find(params[:id])
+    @question = manageable_questions.find(params[:id])
     @question.destroy
     redirect_to pages_question_bank_path, notice: "Question deleted successfully."
   end
@@ -248,6 +268,20 @@ class PagesController < ApplicationController
     end
   end
 
+  def approve_registration_request
+    request = pending_registration_requests.find(params[:id])
+    request.approve!(admin: current_user)
+    redirect_to pages_dashboard_path, notice: "Exam cell coordinator account approved and created."
+  rescue ActiveRecord::RecordInvalid => e
+    redirect_to pages_dashboard_path, alert: e.record.errors.full_messages.to_sentence
+  end
+
+  def reject_registration_request
+    request = pending_registration_requests.find(params[:id])
+    request.reject!(admin: current_user)
+    redirect_to pages_dashboard_path, notice: "Exam cell coordinator request rejected."
+  end
+
   def generate_paper
     @form_state = default_generate_paper_form.merge(flash[:generate_paper_form] || {})
     @selected_units = Array(@form_state["units"]).map(&:to_s)
@@ -255,15 +289,36 @@ class PagesController < ApplicationController
   end
 
   def generated_papers
-    @papers = current_user.exam_papers.includes(:subject).order(created_at: :desc)
+    @papers = accessible_papers.includes(:subject, :user).order(created_at: :desc)
   end
 
   def view_paper
-    @paper = current_user.exam_papers.find(params[:id])
+    @paper = accessible_papers.find(params[:id])
     questions = @paper.questions.to_a
     @section_a_questions = questions.select { |question| question.section_name == "A" }
     @section_b_questions = questions.select { |question| question.section_name == "B" }
     @section_c_questions = questions.select { |question| question.section_name == "C" }
+  end
+
+  def edit_user
+    @user = manageable_users.find(params[:id])
+  end
+
+  def update_user
+    @user = manageable_users.find(params[:id])
+
+    if @user.update(admin_user_params)
+      redirect_to pages_dashboard_path, notice: "User updated successfully."
+    else
+      flash.now[:alert] = @user.errors.full_messages.to_sentence
+      render :edit_user, status: :unprocessable_entity
+    end
+  end
+
+  def delete_user
+    @user = manageable_users.find(params[:id])
+    @user.destroy
+    redirect_to pages_dashboard_path, notice: "User deleted successfully."
   end
 
   private
@@ -499,7 +554,7 @@ class PagesController < ApplicationController
   end
 
   def grouped_import_batches
-    current_user.question_banks.imported_entries
+    accessible_questions.imported_entries
       .includes(:subject)
       .order(created_at: :desc)
       .group_by { |question| import_group_key_for(question) }
@@ -554,16 +609,78 @@ class PagesController < ApplicationController
   end
 
   def imported_questions_for_group(group_key)
-    return current_user.question_banks.none if group_key.blank?
+    return Question.none if group_key.blank?
+
+    question_scope = manageable_questions.imported_entries
 
     if group_key.start_with?("batch:")
-      current_user.question_banks.for_import_batch(group_key.delete_prefix("batch:"))
+      question_scope.for_import_batch(group_key.delete_prefix("batch:"))
     elsif group_key.start_with?("source:")
-      current_user.question_banks.imported_entries.where(import_batch_id: nil, import_source_name: group_key.delete_prefix("source:"))
+      question_scope.where(import_batch_id: nil, import_source_name: group_key.delete_prefix("source:"))
     elsif group_key.start_with?("legacy:")
-      current_user.question_banks.imported_entries.where(id: group_key.delete_prefix("legacy:"))
+      question_scope.where(id: group_key.delete_prefix("legacy:"))
     else
-      current_user.question_banks.none
+      Question.none
     end
+  end
+
+  def accessible_papers
+    if current_user.admin? || current_user.exam_cell_coordinator?
+      Paper.all
+    else
+      current_user.exam_papers
+    end
+  end
+
+  def load_admin_dashboard
+    @total_users = User.count
+    @total_faculty = User.where.not(role: [ User::ADMIN_ROLE, User::EXAM_CELL_COORDINATOR_ROLE ]).count
+    @total_exam_cell = User.where(role: User::EXAM_CELL_COORDINATOR_ROLE).count
+    @total_questions = Question.count
+    @total_papers = Paper.count
+    @users = User.alphabetical
+    @pending_registration_requests = pending_registration_requests.includes(:reviewed_by_admin)
+    @recent_registration_requests = RegistrationRequest.recent_first.limit(10)
+  end
+
+  def load_exam_cell_dashboard
+    @total_papers = Paper.count
+    @total_questions = Question.count
+    @total_faculty = User.where.not(role: [ User::ADMIN_ROLE, User::EXAM_CELL_COORDINATOR_ROLE ]).count
+    @recent_papers = Paper.includes(:subject, :user).order(created_at: :desc).limit(10)
+  end
+
+  def manageable_users
+    User.where.not(id: current_user.id).alphabetical
+  end
+
+  def pending_registration_requests
+    RegistrationRequest.where(status: RegistrationRequest::PENDING_STATUS).pending_first
+  end
+
+  def accessible_subjects
+    current_user.admin? || current_user.exam_cell_coordinator? ? Subject.all : current_user.subjects
+  end
+
+  def accessible_questions
+    current_user.admin? || current_user.exam_cell_coordinator? ? Question.all : current_user.question_banks
+  end
+
+  def manageable_questions
+    current_user.admin? ? Question.all : current_user.question_banks
+  end
+
+  def manageable_papers
+    current_user.admin? ? Paper.all : current_user.exam_papers
+  end
+
+  def require_question_bank_access!
+    return if current_user&.admin? || current_user&.exam_cell_coordinator? || current_user&.faculty?
+
+    redirect_to pages_dashboard_path, alert: "Question bank access only."
+  end
+
+  def admin_user_params
+    params.require(:user).permit(:name, :email, :department, :role, :password, :password_confirmation)
   end
 end

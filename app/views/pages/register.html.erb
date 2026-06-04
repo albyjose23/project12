@@ -61,9 +61,11 @@
         </div>
         <div class="field">
           <label for="register_role">Role</label>
-          <%= form.select :role, [["Select role", ""], "Professor", "Assistant Professor", "Exam Cell Coordinator"], {}, { id: "register_role", required: true } %>
+          <%= form.select :role, [["Select role", ""]] + User::SELF_REGISTRABLE_ROLES, {}, { id: "register_role", required: true } %>
         </div>
       </div>
+
+      <p class="subtle-text">Exam cell coordinator accounts are created only after admin approval. Admin registration is not available from this form.</p>
 
       <div class="field-grid">
         <div class="field">

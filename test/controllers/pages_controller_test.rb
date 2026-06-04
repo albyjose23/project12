@@ -22,6 +22,14 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "register page does not show admin in the role dropdown" do
+    get pages_register_url
+
+    assert_response :success
+    assert_no_match(/<option[^>]*>Admin<\/option>/, response.body)
+    assert_match "Exam Cell Coordinator", response.body
+  end
+
   test "should get login" do
     get pages_login_url
     assert_response :success
@@ -43,6 +51,27 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, ActionMailer::Base.deliveries.size
     assert_match "Welcome to QPaper", ActionMailer::Base.deliveries.last.subject
     assert_match "new@example.com", ActionMailer::Base.deliveries.last.to.join
+  end
+
+  test "exam cell registration creates a pending approval request instead of a user" do
+    assert_difference("RegistrationRequest.count", 1) do
+      assert_no_difference("User.count") do
+        post pages_register_url, params: {
+          user: {
+            name: "Exam Cell User",
+            email: "examcell@example.com",
+            department: "BCA",
+            role: User::EXAM_CELL_COORDINATOR_ROLE,
+            password: "Password123",
+            password_confirmation: "Password123"
+          }
+        }
+      end
+    end
+
+    assert_redirected_to pages_login_url
+    assert_equal "Your exam cell coordinator request was sent to the admin for approval.", flash[:notice]
+    assert_equal RegistrationRequest::PENDING_STATUS, RegistrationRequest.last.status
   end
 
   test "should reject duplicate email regardless of case" do
@@ -149,6 +178,56 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     sign_in
     get pages_question_bank_url
     assert_response :success
+  end
+
+  test "exam cell can view question bank in read only mode" do
+    exam_cell = User.create!(
+      name: "Exam Cell",
+      email: "examcell-approved@example.com",
+      department: "BCA",
+      role: User::EXAM_CELL_COORDINATOR_ROLE,
+      password: "Password123",
+      password_confirmation: "Password123"
+    )
+    subject = create_subject
+    create_question(subject: subject, content: "Visible Question")
+
+    post pages_login_url, params: {
+      session: {
+        email: exam_cell.email,
+        password: "Password123"
+      }
+    }
+
+    get pages_question_bank_url
+
+    assert_response :success
+    assert_match "Visible Question", response.body
+    assert_no_match "Bulk Import", response.body
+    assert_no_match "Save 2 Marks Question", response.body
+  end
+
+  test "exam cell cannot access paper generation" do
+    exam_cell = User.create!(
+      name: "Exam Cell",
+      email: "examcell-generate@example.com",
+      department: "BCA",
+      role: User::EXAM_CELL_COORDINATOR_ROLE,
+      password: "Password123",
+      password_confirmation: "Password123"
+    )
+
+    post pages_login_url, params: {
+      session: {
+        email: exam_cell.email,
+        password: "Password123"
+      }
+    }
+
+    get pages_generate_paper_url
+
+    assert_redirected_to pages_dashboard_url
+    assert_equal "This section is only available to faculty accounts.", flash[:alert]
   end
 
   test "should get generate_paper when logged in" do
@@ -928,6 +1007,79 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_no_match "Private Paper", response.body
   end
 
+  test "admin can approve exam cell request and create the account" do
+    admin = create_admin(email: "admin@example.com")
+    request = RegistrationRequest.create!(
+      name: "Pending Coordinator",
+      email: "pending.coordinator@example.com",
+      department: "BCA",
+      role: User::EXAM_CELL_COORDINATOR_ROLE,
+      password: "Password123",
+      password_confirmation: "Password123"
+    )
+
+    post pages_login_url, params: {
+      session: {
+        email: admin.email,
+        password: "Password123"
+      }
+    }
+
+    assert_difference("User.count", 1) do
+      patch approve_registration_request_url(request)
+    end
+
+    assert_redirected_to pages_dashboard_url
+    assert_equal RegistrationRequest::APPROVED_STATUS, request.reload.status
+    assert User.exists?(email: "pending.coordinator@example.com", role: User::EXAM_CELL_COORDINATOR_ROLE)
+  end
+
+  test "admin can reject exam cell request without creating the account" do
+    admin = create_admin(email: "admin.reject@example.com")
+    request = RegistrationRequest.create!(
+      name: "Rejected Coordinator",
+      email: "rejected.coordinator@example.com",
+      department: "BCA",
+      role: User::EXAM_CELL_COORDINATOR_ROLE,
+      password: "Password123",
+      password_confirmation: "Password123"
+    )
+
+    post pages_login_url, params: {
+      session: {
+        email: admin.email,
+        password: "Password123"
+      }
+    }
+
+    assert_no_difference("User.count") do
+      patch reject_registration_request_url(request)
+    end
+
+    assert_redirected_to pages_dashboard_url
+    assert_equal RegistrationRequest::REJECTED_STATUS, request.reload.status
+    assert_not User.exists?(email: "rejected.coordinator@example.com")
+  end
+
+  test "admin can delete another user's generated paper" do
+    admin = create_admin(email: "admin.paper@example.com")
+    subject = create_subject
+    paper = create_paper_record(subject: subject, title: "Faculty Paper")
+
+    post pages_login_url, params: {
+      session: {
+        email: admin.email,
+        password: "Password123"
+      }
+    }
+
+    assert_difference("Paper.count", -1) do
+      delete delete_paper_url(id: paper.id)
+    end
+
+    assert_redirected_to pages_generated_papers_url
+  end
+
   private
 
   def sign_in
@@ -963,6 +1115,17 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
       title: "Sample Paper",
       subject: subject
     }.merge(attributes))
+  end
+
+  def create_admin(email:)
+    User.create!(
+      name: "Admin",
+      email: email,
+      department: "BCA",
+      role: User::ADMIN_ROLE,
+      password: "Password123",
+      password_confirmation: "Password123"
+    )
   end
 
   def build_uploaded_file(content, mime_type, original_filename:)

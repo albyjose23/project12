@@ -6,92 +6,96 @@
   <main class="app-main">
     <%= render "topbar",
       title: "Question Bank",
-      subtitle: "Curate and review unit-wise questions.",
+      subtitle: current_user.faculty? ? "Curate and review unit-wise questions." : "Review all uploaded questions across faculty.",
       eyebrow: "Repository",
-      action_label: "Manage Subjects",
-      action_path: pages_manage_subjects_path %>
+      action_label: current_user.faculty? ? "Manage Subjects" : "Generated Papers",
+      action_path: current_user.faculty? ? pages_manage_subjects_path : pages_generated_papers_path %>
 
     <div class="app-content content-grid">
-      <div class="marks-entry-grid">
-        <% Question.section_options.each do |section, label, attributes| %>
-          <article class="panel mark-panel">
-            <div class="panel-header">
-              <div>
-                <h3><%= label %> Questions</h3>
-                <p class="subtle-text">Add questions directly to Section <%= section %>.</p>
+      <% if current_user.faculty? %>
+        <div class="marks-entry-grid">
+          <% Question.section_options.each do |section, label, attributes| %>
+            <article class="panel mark-panel">
+              <div class="panel-header">
+                <div>
+                  <h3><%= label %> Questions</h3>
+                  <p class="subtle-text">Add questions directly to Section <%= section %>.</p>
+                </div>
+                <span class="badge">Section <%= section %></span>
               </div>
-              <span class="badge">Section <%= section %></span>
+
+              <%= form_with url: add_question_path, method: :post, local: true do |f| %>
+                <input type="hidden" name="marks" value="<%= attributes[:marks] %>">
+                <input type="hidden" name="difficulty" value="<%= attributes[:difficulty] %>">
+
+                <div class="field-grid">
+                  <div class="field">
+                    <label for="subject_<%= section.downcase %>">Subject</label>
+                    <select id="subject_<%= section.downcase %>" name="subject_id" class="ui-select" required>
+                      <option value="">Select Subject</option>
+                      <% @subjects.each do |subject| %>
+                        <option value="<%= subject.id %>"><%= subject.name %> (<%= subject.code %>)</option>
+                      <% end %>
+                    </select>
+                  </div>
+
+                  <div class="field">
+                    <label for="unit_<%= section.downcase %>">Unit</label>
+                    <select id="unit_<%= section.downcase %>" name="unit" class="ui-select">
+                      <option value="1">Unit 1</option>
+                      <option value="2">Unit 2</option>
+                      <option value="3">Unit 3</option>
+                      <option value="4">Unit 4</option>
+                      <option value="5">Unit 5</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="field mt-4">
+                  <label for="question_<%= section.downcase %>">Question Text</label>
+                  <textarea id="question_<%= section.downcase %>" name="content" placeholder="Type the question content here..." class="ui-textarea" required rows="5"></textarea>
+                </div>
+
+                <div class="btn-row mt-6">
+                  <button type="submit" class="btn">Save <%= label %> Question</button>
+                </div>
+              <% end %>
+            </article>
+          <% end %>
+        </div>
+
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <h3>Bulk Import</h3>
+              <p class="subtle-text">Import many questions at once from CSV or DOCX.</p>
             </div>
-
-            <%= form_with url: add_question_path, method: :post, local: true do |f| %>
-              <input type="hidden" name="marks" value="<%= attributes[:marks] %>">
-              <input type="hidden" name="difficulty" value="<%= attributes[:difficulty] %>">
-
-              <div class="field-grid">
-                <div class="field">
-                  <label for="subject_<%= section.downcase %>">Subject</label>
-                  <select id="subject_<%= section.downcase %>" name="subject_id" class="ui-select" required>
-                    <option value="">Select Subject</option>
-                    <% @subjects.each do |subject| %>
-                      <option value="<%= subject.id %>"><%= subject.name %> (<%= subject.code %>)</option>
-                    <% end %>
-                  </select>
-                </div>
-
-                <div class="field">
-                  <label for="unit_<%= section.downcase %>">Unit</label>
-                  <select id="unit_<%= section.downcase %>" name="unit" class="ui-select">
-                    <option value="1">Unit 1</option>
-                    <option value="2">Unit 2</option>
-                    <option value="3">Unit 3</option>
-                    <option value="4">Unit 4</option>
-                    <option value="5">Unit 5</option>
-                  </select>
-                </div>
-              </div>
-
-              <div class="field mt-4">
-                <label for="question_<%= section.downcase %>">Question Text</label>
-                <textarea id="question_<%= section.downcase %>" name="content" placeholder="Type the question content here..." class="ui-textarea" required rows="5"></textarea>
-              </div>
-
-              <div class="btn-row mt-6">
-                <button type="submit" class="btn">Save <%= label %> Question</button>
-              </div>
-            <% end %>
-          </article>
-        <% end %>
-      </div>
-
-      <article class="panel">
-        <div class="panel-header">
-          <div>
-            <h3>Bulk Import</h3>
-            <p class="subtle-text">Import many questions at once from CSV or DOCX.</p>
+            <span class="badge">Import</span>
           </div>
-          <span class="badge">Import</span>
-        </div>
 
-        <div class="p-6">
-          <p class="subtle-text">Use `content` as the required header. You can supply `section`, `marks`, `difficulty`, and `unit`. Imported questions are separated from typed questions for easier editing and deletion.</p>
-          <div class="btn-row mt-6">
-            <%= link_to "Import CSV", import_questions_page_path, class: "btn" %>
+          <div class="p-6">
+            <p class="subtle-text">Use `content` as the required header. You can supply `section`, `marks`, `difficulty`, and `unit`. Imported questions are separated from typed questions for easier editing and deletion.</p>
+            <div class="btn-row mt-6">
+              <%= link_to "Import CSV", import_questions_page_path, class: "btn" %>
+            </div>
           </div>
-        </div>
-      </article>
+        </article>
+      <% end %>
 
       <%= render "question_list",
           title: "Typed Questions",
-          subtitle: "Questions added directly on this page.",
+          subtitle: current_user.faculty? ? "Questions added directly on this page." : "All typed questions uploaded by faculty accounts.",
           badge_text: "#{@typed_questions.count} Total",
           questions: @typed_questions,
+          show_actions: current_user.faculty? || current_user.admin?,
           empty_message: "No typed questions found." %>
 
       <%= render "import_batch_list",
           title: "Imported Questions",
-          subtitle: "Questions added through CSV or DOCX import.",
+          subtitle: current_user.faculty? ? "Questions added through CSV or DOCX import." : "All imported question bank files uploaded by faculty accounts.",
           badge_text: "#{@imported_batches.count} Files",
           import_batches: @imported_batches,
+          show_actions: current_user.faculty? || current_user.admin?,
           empty_message: "No imported questions found." %>
 
     </div>
